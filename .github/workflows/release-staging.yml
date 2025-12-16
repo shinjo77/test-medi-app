@@ -1,0 +1,93 @@
+name: Deploy to Staging
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - 'staging-*'
+
+permissions:
+  contents: read
+  deployments: write
+
+env:
+  MIX_ENV: prod
+  ENVIRONMENT: staging
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.ref }}
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create GitHub deployment
+        uses: chrnorm/deployment-action@v2
+        id: deployment
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          environment: staging
+          ref: ${{ github.ref_name }}
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '28'
+
+      - name: Restore dependencies cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: ${{ runner.os }}-mix-${{ hashFiles('**/mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-
+
+      - name: Install dependencies
+        run: mix deps.get --only prod
+
+      - name: Compile for production
+        run: mix compile
+
+      # TODO: Add AWS deployment steps here
+      # Examples:
+      # - Configure AWS credentials
+      # - Build and push Docker image to ECR
+      # - Deploy to ECS/EKS/Elastic Beanstalk
+      - name: Deploy to Staging
+        run: |
+          echo "🚀 Deploying to Staging environment..."
+          echo "Tag: ${{ github.ref_name }}"
+          echo "Trigger: ${{ github.event_name }}"
+          echo "TODO: Add your AWS deployment commands here"
+          # aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com
+          # docker build -t ${{ secrets.ECR_REPOSITORY }}:${{ github.ref_name }} .
+          # docker push ${{ secrets.ECR_REPOSITORY }}:${{ github.ref_name }}
+          # aws ecs update-service --cluster staging-cluster --service staging-service --force-new-deployment
+
+      # TODO: Replace with ClickUp integration
+      # This deployment status tracking will be replaced by ClickUp API integration
+      # to automatically update deployment status in ClickUp tasks
+      - name: Update deployment status (success)
+        if: success()
+        uses: chrnorm/deployment-status@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+          state: success
+          environment-url: https://staging.mediapps.example.com
+
+      # TODO: Replace with ClickUp integration
+      - name: Update deployment status (failure)
+        if: failure()
+        uses: chrnorm/deployment-status@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+          state: failure
+

@@ -1,0 +1,13 @@
+export APPSIGNAL_ENABLED=false
+export APPSIGNAL_APP_NAME=MediApps
+export APPSIGNAL_PUSH_API_KEY=
+export APPSIGNAL_ENVIRONMENT=your-name-local
+
+# Required: Basic auth for feature flags admin UI
+export FEATURE_FLAGS_USERNAME=admin
+export FEATURE_FLAGS_PASSWORD=
+
+# OpenAI Configuration
+export OPENAI_API_KEY=sk-proj-...
+export OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+export OPENAI_REALTIME_URL=wss://api.openai.com/v1/realtime?intent=transcription

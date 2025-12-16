@@ -1,0 +1,170 @@
+name: Deploy to Production
+
+on:
+  push:
+    tags:
+      - 'production-*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to deploy (e.g., v1.0.0)'
+        required: false
+        type: string
+  schedule:
+    # Runs at 2:00 PM Sydney time (AEDT = UTC+11, so 03:00 UTC)
+    # Note: During AEST (UTC+10), this would be 1:00 PM Sydney time
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+  deployments: write
+
+env:
+  MIX_ENV: prod
+  ENVIRONMENT: production
+
+jobs:
+  check-new-release:
+    runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+      deploy_tag: ${{ steps.check.outputs.deploy_tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check for new release
+        id: check
+        run: |
+          # Get the latest v* tag
+          LATEST_TAG=$(git tag -l "v*" --sort=-v:refname | head -n 1)
+
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No version tags found"
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          echo "Latest tag: $LATEST_TAG"
+
+          # For tag push triggers, always deploy the pushed tag
+          if [ "${{ github.event_name }}" = "push" ]; then
+            DEPLOY_TAG="${{ github.ref_name }}"
+            echo "Tag push deployment requested for: $DEPLOY_TAG"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            echo "deploy_tag=$DEPLOY_TAG" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # For manual triggers, use the input version if provided
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            DEPLOY_TAG="${{ inputs.version }}"
+            echo "Manual deployment requested for: $DEPLOY_TAG"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            echo "deploy_tag=$DEPLOY_TAG" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          # For scheduled runs, check if latest tag is already deployed to production
+          # Query GitHub Deployments API
+          LAST_PROD_DEPLOYMENT=$(curl -s \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/deployments?environment=production&per_page=1" \
+            | jq -r '.[0].ref // empty')
+
+          echo "Last production deployment: ${LAST_PROD_DEPLOYMENT:-none}"
+
+          if [ "$LATEST_TAG" != "$LAST_PROD_DEPLOYMENT" ]; then
+            echo "New release detected: $LATEST_TAG (last deployed: ${LAST_PROD_DEPLOYMENT:-none})"
+            echo "should_deploy=true" >> $GITHUB_OUTPUT
+            echo "deploy_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+          else
+            echo "No new release to deploy. Latest tag $LATEST_TAG is already deployed."
+            echo "should_deploy=false" >> $GITHUB_OUTPUT
+          fi
+
+  ci:
+    needs: check-new-release
+    if: needs.check-new-release.outputs.should_deploy == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.check-new-release.outputs.deploy_tag }}
+
+  deploy:
+    needs: [check-new-release, ci]
+    if: needs.check-new-release.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: production  # This triggers approval requirement if configured in GitHub settings
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.check-new-release.outputs.deploy_tag }}
+
+      - name: Create GitHub deployment
+        uses: chrnorm/deployment-action@v2
+        id: deployment
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          environment: production
+          ref: ${{ needs.check-new-release.outputs.deploy_tag }}
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '28'
+
+      - name: Restore dependencies cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: ${{ runner.os }}-mix-${{ hashFiles('**/mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-
+
+      - name: Install dependencies
+        run: mix deps.get --only prod
+
+      - name: Compile for production
+        run: mix compile
+
+      # TODO: Add AWS deployment steps here
+      # Examples:
+      # - Configure AWS credentials
+      # - Build and push Docker image to ECR
+      # - Deploy to ECS/EKS/Elastic Beanstalk
+      - name: Deploy to Production
+        run: |
+          echo "🚀 Deploying to Production environment..."
+          echo "Deploying version: ${{ needs.check-new-release.outputs.deploy_tag }}"
+          echo "Trigger: ${{ github.event_name }}"
+          echo "TODO: Add your AWS deployment commands here"
+          # Example AWS deployment commands (uncomment and configure when ready):
+          # aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com
+          # docker build -t medi-apps-platform:${{ needs.check-new-release.outputs.deploy_tag }} .
+          # docker tag medi-apps-platform:${{ needs.check-new-release.outputs.deploy_tag }} YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/medi-apps-platform:${{ needs.check-new-release.outputs.deploy_tag }}
+          # docker push YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/medi-apps-platform:${{ needs.check-new-release.outputs.deploy_tag }}
+          # aws ecs update-service --cluster production-cluster --service production-service --force-new-deployment
+
+      # TODO: Replace with ClickUp integration
+      # This deployment status tracking will be replaced by ClickUp API integration
+      # to automatically update deployment status in ClickUp tasks
+      - name: Update deployment status (success)
+        if: success()
+        uses: chrnorm/deployment-status@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+          state: success
+          environment-url: https://app.mediapps.example.com
+
+      # TODO: Replace with ClickUp integration
+      - name: Update deployment status (failure)
+        if: failure()
+        uses: chrnorm/deployment-status@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          deployment-id: ${{ steps.deployment.outputs.deployment_id }}
+          state: failure
+

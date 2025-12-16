@@ -1,0 +1,36 @@
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          # Use PAT_TOKEN instead of GITHUB_TOKEN to trigger downstream workflows
+          # GITHUB_TOKEN cannot trigger other workflows (GitHub security feature)
+          # This allows the staging deployment workflow to trigger when tags are created
+          #
+          # Setup instructions:
+          # 1. Create a Fine-grained Personal Access Token at:
+          #    GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens
+          # 2. Grant these repository permissions:
+          #    - Contents: Read and write
+          #    - Pull requests: Read and write
+          #    - Workflows: Read and write
+          # 3. Add as repository secret named PAT_TOKEN at:
+          #    Repository Settings → Secrets and variables → Actions
+          token: ${{ secrets.PAT_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+

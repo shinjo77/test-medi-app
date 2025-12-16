@@ -1,0 +1,27 @@
+{
+  "coverage_options": {
+    "minimum_coverage": 24
+  },
+  "skip_files": [
+    "lib/medi_apps_platform/accounts/token.ex",
+    "lib/medi_apps_platform/accounts/user.ex",
+    "lib/medi_apps_platform/sessions/session.ex",
+    "test/support/data_case.ex",
+    "test/support/conn_case.ex",
+    "lib/medi_apps_platform.ex",
+    "lib/medi_apps_platform/application.ex",
+    "lib/medi_apps_platform/mailer.ex",
+    "lib/medi_apps_platform_web/endpoint.ex",
+    "lib/medi_apps_platform_web/gettext.ex",
+    "lib/medi_apps_platform_web/telemetry.ex",
+    "lib/medi_apps_platform/accounts.ex",
+    "lib/medi_apps_platform/secrets.ex",
+    "lib/medi_apps_platform/sessions.ex",
+    "lib/medi_apps_platform_web/auth_overrides.ex",
+    "lib/medi_apps_platform_web/controllers/page_html.ex",
+    "lib/medi_apps_platform/repo.ex",
+    "lib/medi_apps_platform_web/components/core_components.ex",
+    "lib/medi_apps_platform_web/components/layouts.ex",
+    "lib/medi_apps_platform_web/router.ex"
+  ]
+}

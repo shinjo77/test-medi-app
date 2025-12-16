@@ -1,0 +1,106 @@
+name: Playwright E2E Tests
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to checkout and test'
+        required: false
+        type: string
+jobs:
+  e2e-test:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: '1.19.4'
+          otp-version: '28'
+      
+      - name: Restore dependencies cache
+        uses: actions/cache@v4
+        with:
+          path: deps
+          key: ${{ runner.os }}-mix-${{ hashFiles('**/mix.lock') }}
+          restore-keys: ${{ runner.os }}-mix-
+      
+      - name: Install Elixir dependencies
+        run: mix deps.get
+      
+      - name: Setup database
+        run: mix ecto.setup
+        env:
+          MIX_ENV: dev
+          FEATURE_FLAGS_PASSWORD: 5d18ef31-3d6f-4e96-a865-fd389e36e027
+      
+      - name: Start Phoenix server
+        run: |
+          mix phx.server > phoenix.log 2>&1 &
+          echo $! > phoenix.pid
+          echo "Phoenix server started with PID $(cat phoenix.pid)"
+        env:
+          MIX_ENV: dev
+          PORT: 4000
+          FEATURE_FLAGS_PASSWORD: 5d18ef31-3d6f-4e96-a865-fd389e36e027
+      
+      - name: Wait for Phoenix server
+        run: |
+          echo "Waiting for Phoenix server to be ready..."
+          timeout 30 bash -c 'until curl -f http://localhost:4000 2>/dev/null; do sleep 1; done' || (
+            echo "Server failed to start. Logs:"
+            cat phoenix.log
+            exit 1
+          )
+          echo "Phoenix server is ready!"
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+      
+      - name: Install Playwright dependencies
+        working-directory: ./e2e
+        run: npm ci
+      
+      - name: Install Playwright Browsers
+        working-directory: ./e2e
+        run: npx playwright install --with-deps
+      
+      - name: Run Playwright tests
+        working-directory: ./e2e
+        run: npx playwright test
+      
+      - name: Stop Phoenix server
+        if: always()
+        run: |
+          if [ -f phoenix.pid ]; then
+            kill $(cat phoenix.pid) || true
+          fi
+      
+      - uses: actions/upload-artifact@v5
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 30
