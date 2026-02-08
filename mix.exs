@@ -92,7 +92,7 @@ defmodule MediAppsPlatform.MixProject do
       {:tailwind, "~> 0.3", runtime: Mix.env() == :dev},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
-      {:websockex, "~> 0.4.3"},
+      {:websockex, "~> 0.5.1"},
 
       # Non-prod deps (dev/test only)
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
