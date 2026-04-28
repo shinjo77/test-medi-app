@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Run release-please
         id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           # Use PAT_TOKEN instead of GITHUB_TOKEN to trigger downstream workflows
           # GITHUB_TOKEN cannot trigger other workflows (GitHub security feature)
